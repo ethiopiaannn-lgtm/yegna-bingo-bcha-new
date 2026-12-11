@@ -3337,4 +3337,10 @@ if __name__ == "__main__":
     # Pydroid 3: open http://127.0.0.1:5000 in the phone browser.
     # Change BINGO_HOST / BINGO_PORT only when intentionally needed.
     app.run(
+        host=os.environ.get("BINGO_HOST", "0.0.0.0"),
+        port=int(os.environ.get("BINGO_PORT", "5000")),
+        debug=False,
+        use_reloader=False,
+        threaded=True
+    )
    
