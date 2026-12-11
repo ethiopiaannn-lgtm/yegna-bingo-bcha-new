@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "yegna-bingo",
+  "name": "yegna-bingo-bcha-new",
   "main": "src/worker.py",
   "compatibility_date": "2026-12-09",
   "compatibility_flags": [
