@@ -1,3 +1,4 @@
+
 [project]
 name = "yegna-cloudflare"
 version = "1.0.0"
@@ -6,10 +7,10 @@ requires-python = ">=3.13"
 dependencies = [
     "Flask>=3.0,<4.0",
     "psycopg>=3.2,<4.0",
-    "workers-py>=1.9",
 ]
 
 [dependency-groups]
 dev = [
+    "workers-py",
     "workers-runtime-sdk",
 ]
