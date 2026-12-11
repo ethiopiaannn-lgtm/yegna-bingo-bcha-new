@@ -1,0 +1,24 @@
+YEGNA BINGO — FRESH CLOUDFLARE + NEON DEPLOYMENT
+
+[ ] Create a new empty GitHub repository and upload the contents of this folder.
+[ ] Create Cloudflare Hyperdrive using the new Neon production connection string.
+[ ] Replace the placeholder Hyperdrive ID in wrangler.jsonc.
+[ ] Add BINGO_SECRET as a Cloudflare secret (at least 32 characters).
+[ ] Add BINGO_ADMIN_SETUP_TOKEN as a Cloudflare secret.
+[ ] Add BINGO_ADMIN_PHONE as a Cloudflare variable.
+[ ] Deploy using: uv run pywrangler deploy
+[ ] Test the homepage and database initialization.
+[ ] Open /admin-setup and create the first admin account.
+[ ] Test player registration and login.
+[ ] Test wallet balance and transaction history.
+[ ] Test deposit request submission and admin receipt viewing.
+[ ] Test deposit approval/rejection and wallet credit/refund.
+[ ] Test withdrawal request, rejection/refund, and paid status.
+[ ] Test cartela selection, cancellation, and 100% refund.
+[ ] Verify separate 5/10/25/50/100 ETB rooms and 500 cartelas per room.
+[ ] Verify 2-second number calling and Bingo prize crediting.
+[ ] Add Telegram secrets/variables and configure the new bot.
+[ ] Test Telegram /start, one-time contact sharing, and Mini App login.
+
+Do not use real money until all financial flows pass in the new database.
+Do not delete old services until the new deployment is fully verified.
