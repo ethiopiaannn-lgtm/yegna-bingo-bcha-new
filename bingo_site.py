@@ -1,8 +1,8 @@
 import os
 import time
 import random
-import psycopg
-from psycopg.rows import dict_row
+import pg8000.dbapi as pgdb
+from urllib.parse import urlsplit, unquote
 import html
 import hmac
 import hashlib
@@ -81,20 +81,54 @@ DB_FILE = os.path.join(DATA_DIR, "bingo_site.db")
 # DATABASE
 # --------------------------------------------------
 
-class CompatConnection:
-    """Small SQLite-style connection facade over psycopg.
+class CompatRow(dict):
+    """Dictionary-style PostgreSQL row that also supports SQLite-style [0]."""
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            try:
+                key = tuple(self.keys())[key]
+            except IndexError:
+                raise IndexError(key) from None
+        return super().__getitem__(key)
 
-    The application intentionally keeps its existing qmark SQL (`?`) so the
-    player-facing logic is unchanged. PostgreSQL remains the data store.
+
+class CompatCursor:
+    """Small cursor wrapper returning mapping rows for the existing app code."""
+    def __init__(self, cursor):
+        self._cursor = cursor
+
+    @property
+    def rowcount(self):
+        return self._cursor.rowcount
+
+    def fetchone(self):
+        row = self._cursor.fetchone()
+        if row is None:
+            return None
+        columns = [column[0] for column in (self._cursor.description or ())]
+        return CompatRow(zip(columns, row))
+
+    def fetchall(self):
+        columns = [column[0] for column in (self._cursor.description or ())]
+        return [CompatRow(zip(columns, row)) for row in self._cursor.fetchall()]
+
+    def __getattr__(self, name):
+        return getattr(self._cursor, name)
+
+
+class CompatConnection:
+    """SQLite-style connection facade over the pure-Python pg8000 driver.
+
+    The application keeps its existing qmark SQL (?), while PostgreSQL uses
+    DB-API %s parameters. This adapter also preserves mapping and [0] row access.
     """
     def __init__(self, connection):
         self._con = connection
 
     def execute(self, sql, params=None):
-        sql = sql.replace("?", "%s")
-        if params is None:
-            return self._con.execute(sql)
-        return self._con.execute(sql, params)
+        cursor = self._con.cursor()
+        cursor.execute(sql.replace("?", "%s"), tuple(params or ()))
+        return CompatCursor(cursor)
 
     def commit(self):
         return self._con.commit()
@@ -110,16 +144,51 @@ class CompatConnection:
 
 
 def db():
-    """Open a PostgreSQL connection through Cloudflare Hyperdrive (or local DATABASE_URL)."""
+    """Open PostgreSQL through Hyperdrive or a standard local DATABASE_URL."""
     url = os.environ.get("DATABASE_URL", "").strip()
     if not url:
         raise RuntimeError("DATABASE_URL is required. Configure the Cloudflare HYPERDRIVE binding or a local PostgreSQL URL.")
-    # Cloudflare Hyperdrive terminates the upstream TLS connection; its Python
-    # Workers examples connect to the Hyperdrive socket with ssl disabled.
-    if "sslmode=" not in url:
-        ssl_mode = "disable" if os.environ.get("CLOUDFLARE_WORKERS") == "1" else "require"
-        url += ("&" if "?" in url else "?") + "sslmode=" + ssl_mode
-    return CompatConnection(psycopg.connect(url, row_factory=dict_row, connect_timeout=10))
+
+    parsed = urlsplit(url)
+    if parsed.scheme not in ("postgres", "postgresql"):
+        raise RuntimeError("DATABASE_URL must use the postgres:// or postgresql:// scheme.")
+    query = dict(part.split("=", 1) for part in parsed.query.split("&") if "=" in part)
+    cloudflare = os.environ.get("CLOUDFLARE_WORKERS") == "1"
+    ssl_mode = query.get("sslmode", "disable" if cloudflare else "require").lower()
+    if ssl_mode == "disable":
+        ssl_context = False
+    elif ssl_mode in ("require", "verify-ca", "verify-full"):
+        ssl_context = True
+    else:
+        ssl_context = None
+
+    connection = pgdb.connect(
+        user=unquote(parsed.username or ""),
+        password=unquote(parsed.password or ""),
+        host=parsed.hostname or "localhost",
+        port=parsed.port or 5432,
+        database=unquote(parsed.path.lstrip("/")),
+        ssl_context=ssl_context,
+        timeout=10,
+    )
+    return CompatConnection(connection)
+
+
+def is_integrity_error(exc):
+    """Recognize PostgreSQL SQLSTATE 23505 across pg8000 DB-API versions."""
+    if isinstance(exc, pgdb.IntegrityError):
+        return True
+    for attr in ("sqlstate", "pgcode", "code"):
+        if getattr(exc, attr, None) == "23505":
+            return True
+    args = getattr(exc, "args", ())
+    if "23505" in args:
+        return True
+    return any(
+        isinstance(value, str)
+        and "duplicate key value violates unique constraint" in value.lower()
+        for value in args
+    )
 
 
 def setup():
@@ -1703,13 +1772,13 @@ def deposit():
                         print(f"\n[BINGO ALERT] NEW DEPOSIT REQUEST #{request_id}: player={u['phone']} amount={amount} ETB transaction_id={txid}. Verify receipt in Telebirr before approval.\n", flush=True)
                         flash("Deposit request submitted. Your balance will change only after your Bingo admin verifies and approves it.")
                         return redirect(url_for("wallet"))
-                    except psycopg.IntegrityError:
+                    except Exception as exc:
                         con.rollback()
-                        flash("That transaction ID has already been submitted.")
-                    except Exception:
-                        con.rollback()
-                        app.logger.exception("Deposit receipt storage or database operation failed")
-                        flash("We could not submit your deposit right now. Please try again or contact the administrator.")
+                        if is_integrity_error(exc):
+                            flash("That transaction ID has already been submitted.")
+                        else:
+                            app.logger.exception("Deposit receipt storage or database operation failed")
+                            flash("We could not submit your deposit right now. Please try again or contact the administrator.")
                     finally:
                         con.close()
 
@@ -2392,10 +2461,15 @@ def bingo():
                         con.execute("INSERT INTO transactions(user_id,kind,amount,status) VALUES(?,?,?,'COMPLETED')",(uid,f'BINGO_PRIZE_S{stake}_R{round_no}',pool))
                         flash('BINGO! Your prize has been credited to your wallet!')
                 con.commit()
-            except (ValueError,psycopg.IntegrityError) as exc:
-                con.rollback(); flash(str(exc) if isinstance(exc,ValueError) else 'That cartela was just taken. Please choose another.')
-            except Exception:
-                con.rollback(); con.close(); raise
+            except Exception as exc:
+                con.rollback()
+                if isinstance(exc, ValueError):
+                    flash(str(exc))
+                elif is_integrity_error(exc):
+                    flash('That cartela was just taken. Please choose another.')
+                else:
+                    con.close()
+                    raise
             con.close(); return post_response()
 
     # First visit defaults to the existing 5 Birr room, while the inline
@@ -3263,10 +3337,4 @@ if __name__ == "__main__":
     # Pydroid 3: open http://127.0.0.1:5000 in the phone browser.
     # Change BINGO_HOST / BINGO_PORT only when intentionally needed.
     app.run(
-        host=os.environ.get("BINGO_HOST", "0.0.0.0"),
-        port=int(os.environ.get("BINGO_PORT", "5000")),
-        debug=False,
-        use_reloader=False,
-        threaded=True
-    )
    
