@@ -1124,11 +1124,12 @@ def http_post_bytes(url, body, headers, timeout=12):
         from pyodide.ffi import run_sync
         from workers import fetch
 
-        response = run_sync(fetch(url, {
-            "method": "POST",
-            "headers": headers,
-            "body": body.decode("utf-8"),
-        }))
+        response = run_sync(fetch(
+    url,
+    method="POST",
+    headers=headers,
+    body=body.decode("utf-8"),
+))
         return int(response.status), run_sync(response.text())
 
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
