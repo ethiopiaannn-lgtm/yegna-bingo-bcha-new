@@ -1,3 +1,4 @@
+
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "yegna-bingo-bcha-new",
@@ -19,5 +20,8 @@
       "binding": "HYPERDRIVE",
       "id": "06eb11e645f84885a6ba594558e4dbdb"
     }
-  ]
+  ],
+  "vars": {
+    "TELEGRAM_BOT_USERNAME": "Yegnabingoa_bot"
+  }
 }
