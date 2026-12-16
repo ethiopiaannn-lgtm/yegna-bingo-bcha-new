@@ -1,0 +1,25 @@
+YEGNA BINGO - TELEGRAM REGISTRATION FIX
+
+This package preserves the existing project and database. It does not reset or
+migrate user data.
+
+Fixes included:
+1. Telegram-created accounts use a salted SHA-256 digest only for the random,
+   high-entropy password generated internally and never shown to the player.
+   User-chosen passwords continue to use the existing PBKDF2 format, and the
+   verifier supports both formats.
+2. The Mini App URL is validated and, if the Cloudflare variable is missing,
+   derived from the incoming HTTPS Worker host.
+3. wrangler.jsonc explicitly includes the current Worker Mini App and webhook
+   URLs so new deployments use the intended endpoints.
+
+Registration flow retained:
+- New Telegram users must share their own Telegram contact.
+- Existing phone accounts are linked instead of duplicated.
+- Returning Telegram users do not have to share their contact again.
+- Existing 10 ETB registration bonus and game/account logic are preserved.
+
+Deploy from the project root with the existing Cloudflare setup. Do not run
+RESET_OLD_TEST_DATA_POSTGRES.sql. Keep all existing Cloudflare secrets and the
+HYPERDRIVE binding. The URLs in wrangler.jsonc match the current Worker name;
+if the Worker domain is changed later, update those two URLs.
