@@ -50,7 +50,7 @@ def _skip_expensive_werkzeug_package_initializer():
 
         # Flask 3.1 imports this symbol from the Werkzeug package in
         # flask.cli. Loading werkzeug.serving directly avoids werkzeug.test.
-        import importlib
+        
         serving = importlib.import_module("werkzeug.serving")
         package.run_simple = serving.run_simple
         return
