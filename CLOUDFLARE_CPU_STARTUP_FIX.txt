@@ -1,0 +1,27 @@
+YEGNA BINGO - CLOUDFLARE STARTUP / WEBHOOK FIX
+
+Changes:
+- Worker imports the Flask app lazily and caches it per isolate.
+- Worker avoids importing Werkzeug's optional test-client package on production requests.
+- Root and src copies of bingo_site.py are synchronized; wrangler.jsonc uses src/worker.py.
+- Compatibility date is pinned to 2026-07-01 to avoid a documented Python Worker
+  deployment regression reported for later 2026 compatibility dates.
+
+Preserved:
+- Existing application routes, database schema, registration, Telegram contact
+  linking, wallet, admin, cartela and bingo game logic.
+- Existing Hyperdrive ID and Telegram URLs.
+- No database reset or migration is performed.
+
+Deploy:
+- Commit the complete contents of this ZIP to the existing GitHub repository.
+- Keep Cloudflare secrets and the HYPERDRIVE binding unchanged.
+- Build command: pip install .
+- Deploy command: uv run pywrangler deploy
+
+Important:
+The uploaded logs show two different failures: 10021 during version validation
+and CPU exhaustion while importing Flask/Werkzeug on webhook requests. This
+patch reduces unnecessary Werkzeug imports and pins the compatibility date,
+but a successful deployment and live Telegram test must still be confirmed
+in your Cloudflare account. Do not reset Neon or run the test-data reset SQL.
